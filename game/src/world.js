@@ -1,7 +1,7 @@
 /**
- * Master game simulation orchestrating the title showcase, active 3-stage escape run,
- * collision & close-call grazing detection, hit-stop, screen shake, pause menu,
- * and Caught / Escaped end states.
+ * Master game simulation orchestrating Title vista, 4-biome 2,000m Thanksgiving
+ * escape run, 4-move kit interactions (crate smash, gobble decoy, updraft glide,
+ * cover stealth), close-call grazing, hit-stop, micro-screenshake, and end screens.
  */
 
 import {
@@ -28,10 +28,6 @@ export const GAME_MODES = Object.freeze({
 });
 
 export class World {
-  /**
-   * @param {import('./audio.js').AudioEngine} audio
-   * @param {number} seed
-   */
   constructor(audio, seed = 42) {
     this.audio = audio;
     this.seed = seed;
@@ -41,7 +37,6 @@ export class World {
     this.hazards = new HazardDirector();
     this.particles = new ParticleSystem();
     this.bestScore = this.loadBestScore();
-    this.mode = GAME_MODES.TITLE;
     this.endlessMode = false;
     this.isShowcaseShot = false;
     this.resetRunState(false);
@@ -50,8 +45,7 @@ export class World {
 
   loadBestScore() {
     try {
-      const raw = window.localStorage?.getItem(STORAGE_KEY_BEST);
-      const num = Number(raw);
+      const num = Number(window.localStorage?.getItem(STORAGE_KEY_BEST));
       return Number.isFinite(num) && num > 0 ? Math.floor(num) : 0;
     } catch {
       return 0;
@@ -64,14 +58,11 @@ export class World {
       try {
         window.localStorage?.setItem(STORAGE_KEY_BEST, String(this.bestScore));
       } catch {
-        // Offline sandbox may disable storage; keep in-memory best score.
+        // Offline sandbox without storage
       }
     }
   }
 
-  /**
-   * Resets all simulation entities and begins a fresh escape run from Stage 1 (or chosen stage).
-   */
   resetRunState(startPlaying = true, startingStageIndex = 0, endlessMode = false) {
     this.rng = createSeededRng(this.seed);
     this.turkey.reset();
@@ -79,16 +70,12 @@ export class World {
     this.hazards.reset();
     this.particles.clear();
 
+    const startDists = [0, STAGE_DISTANCES.farmyardEnd, STAGE_DISTANCES.cornfieldEnd, STAGE_DISTANCES.orchardEnd];
     this.endlessMode = endlessMode;
     this.time = 0;
     this.scrollOffset = 0;
-    this.scrollSpeed = STAGES[startingStageIndex]?.baseSpeed ?? 335;
-    this.distance =
-      startingStageIndex === 1
-        ? STAGE_DISTANCES.barnyardEnd
-        : startingStageIndex === 2
-          ? STAGE_DISTANCES.orchardEnd
-          : 0;
+    this.scrollSpeed = STAGES[startingStageIndex]?.baseSpeed ?? 345;
+    this.distance = startDists[startingStageIndex] ?? 0;
     this.lastDistanceAward = Math.floor(this.distance);
     this.stage = getStageForDistance(this.distance, this.endlessMode);
     this.score = 0;
@@ -96,18 +83,13 @@ export class World {
     this.comboTimer = 0;
     this.cornCollected = 0;
     this.closeCalls = 0;
-    this.slippedPasts = 0;
+    this.cratesSmashed = 0;
     this.caughtBy = '';
-    this.stageBanner = {
-      title: this.stage.name,
-      subtitle: this.stage.subtitle,
-      timer: 2.3,
-    };
+    this.stageBanner = { title: this.stage.name, subtitle: this.stage.subtitle, timer: 2.2 };
     this.hitStopTimer = 0;
     this.shakeTimer = 0;
     this.shakeMag = 0;
     this.damageVignette = 0;
-    this.escapeFlash = 0;
     this.freedomGateX = null;
     this.mode = startPlaying ? GAME_MODES.PLAYING : GAME_MODES.TITLE;
   }
@@ -125,23 +107,20 @@ export class World {
     this.mode = GAME_MODES.PLAYING;
     this.turkey.lives = Math.max(this.turkey.lives, 2);
     this.turkey.invulnTimer = 1.5;
-    this.farmer.x = 115;
+    this.farmer.x = 120;
     this.freedomGateX = null;
     this.stage = getStageForDistance(this.distance + 5, true);
     this.stageBanner = {
-      title: 'ENDLESS HARVEST RUN!',
-      subtitle: 'How far can Barnaby outrun Thanksgiving?',
+      title: 'ENDLESS FREEDOM OVERDRIVE!',
+      subtitle: 'Outrun Thanksgiving across all 4 autumn biomes!',
       timer: 2.4,
     };
     this.audio.playGobble(0.13);
   }
 
   togglePause() {
-    if (this.mode === GAME_MODES.PLAYING) {
-      this.mode = GAME_MODES.PAUSED;
-    } else if (this.mode === GAME_MODES.PAUSED) {
-      this.mode = GAME_MODES.PLAYING;
-    }
+    if (this.mode === GAME_MODES.PLAYING) this.mode = GAME_MODES.PAUSED;
+    else if (this.mode === GAME_MODES.PAUSED) this.mode = GAME_MODES.PLAYING;
   }
 
   triggerShake(magnitude = 9, duration = 0.24) {
@@ -155,68 +134,52 @@ export class World {
       this.comboTimer = SCORING.comboTimeout;
     }
     this.score += Math.round(points * this.combo);
-    if (this.score > this.bestScore) {
-      this.bestScore = Math.floor(this.score);
-    }
+    if (this.score > this.bestScore) this.bestScore = Math.floor(this.score);
   }
 
-  /**
-   * Computes a celebratory run medal rank (S / A / B / C) for the end screen.
-   */
   getMedalRank() {
     if (this.mode === GAME_MODES.ESCAPED) {
-      if (this.score >= 5200 || (this.turkey.lives === 3 && this.closeCalls >= 3)) return 'S';
-      if (this.score >= 3400) return 'A';
+      if (this.score >= 6500 || (this.turkey.lives === 3 && this.closeCalls >= 3)) return 'S';
+      if (this.score >= 4200) return 'A';
       return 'B';
     }
-    if (this.score >= 2800) return 'A';
-    if (this.score >= 1400) return 'B';
+    if (this.score >= 3200) return 'A';
+    if (this.score >= 1600) return 'B';
     return 'C';
   }
 
-  /**
-   * Fixed-timestep update called 60 times per second from main.js.
-   */
   update(dt, input) {
-    if (input.isMutePressed()) {
-      this.audio.toggleMute();
-    }
+    if (input.isMutePressed()) this.audio.toggleMute();
 
     if (this.mode === GAME_MODES.TITLE) {
       this.time += dt;
       this.scrollOffset += 155 * dt;
       this.turkey.runPhase += dt * 16;
-      this.turkey.wingPhase += dt * 14;
+      this.turkey.wingPhase += dt * 15;
+      this.turkey.scarfWave += dt * 12;
       this.farmer.stridePhase += dt * 13;
+      this.farmer.houndPhase += dt * 16;
       this.particles.update(dt, 140);
-      if (this.rng.chance(dt * 2.5)) {
-        this.particles.spawnAutumnLeaf(1300, this.rng.range(60, 340), this.rng);
+      if (this.rng.chance(dt * 3)) {
+        this.particles.spawnAutumnLeaf(1300, this.rng.range(50, 340), this.rng);
       }
-      if (input.isConfirmPressed()) {
-        this.startGame(0);
-      }
+      if (input.isConfirmPressed()) this.startGame(0);
       return;
     }
 
     if (this.mode === GAME_MODES.PAUSED) {
-      if (input.isPausePressed()) {
-        this.togglePause();
-      } else if (input.isRestartPressed()) {
-        this.startGame(0);
-      }
+      if (input.isPausePressed()) this.togglePause();
+      else if (input.isRestartPressed()) this.startGame(0);
       return;
     }
 
     if (this.mode === GAME_MODES.ESCAPED || this.mode === GAME_MODES.CAUGHT) {
       this.time += dt;
       this.particles.update(dt, 30);
-      if (input.isRestartPressed() || input.isConfirmPressed()) {
-        this.startGame(0);
-      }
+      if (input.isRestartPressed() || input.isConfirmPressed()) this.startGame(0);
       return;
     }
 
-    // Active PLAYING mode
     if (input.isPausePressed()) {
       this.togglePause();
       return;
@@ -231,61 +194,44 @@ export class World {
     this.time += dt;
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     if (this.damageVignette > 0) this.damageVignette = Math.max(0, this.damageVignette - dt * 1.9);
-    if (this.escapeFlash > 0) this.escapeFlash = Math.max(0, this.escapeFlash - dt * 1.5);
     if (this.stageBanner.timer > 0) this.stageBanner.timer = Math.max(0, this.stageBanner.timer - dt);
-
     if (this.comboTimer > 0) {
       this.comboTimer -= dt;
-      if (this.comboTimer <= 0) {
-        this.combo = 1;
-      }
+      if (this.comboTimer <= 0) this.combo = 1;
     }
 
-    // Resolve current stage & detect stage transitions
     const nextStage = getStageForDistance(this.distance, this.endlessMode);
     if (nextStage.id !== this.stage.id) {
       this.stage = nextStage;
       this.score += SCORING.stageClearBonus;
       this.stageBanner = {
-        title: `STAGE ${Math.min(this.stage.id, 3)}: ${this.stage.name.toUpperCase()}`,
+        title: `STAGE ${Math.min(this.stage.id, 4)}: ${this.stage.name.toUpperCase()}`,
         subtitle: this.stage.subtitle,
-        timer: 2.6,
+        timer: 2.5,
       };
-      this.particles.addCallout(
-        this.turkey.x,
-        this.turkey.y - 115,
-        `STAGE CLEAR! +${SCORING.stageClearBonus}`,
-        PALETTE.harvestGold,
-        1.15,
-        1.4
-      );
+      this.particles.addCallout(this.turkey.x, this.turkey.y - 122, `BIOME CLEAR! +${SCORING.stageClearBonus}`, PALETTE.harvestGold, 1.15, 1.4);
       this.audio.playStageClear();
     }
 
-    // Compute dynamic scroll speed (slows while ducking behind cover, boosts during dash)
     let speedFactor = 1.0;
     if (this.turkey.hiddenInCover) speedFactor = 0.28;
     else if (this.turkey.slowTimer > 0) speedFactor = 0.62;
-    else if (this.turkey.isDashing) speedFactor = 1.48;
+    else if (this.turkey.isDashing) speedFactor = 1.52;
     else if (this.turkey.speedBoostTimer > 0) speedFactor = 1.24;
 
-    const targetSpeed = this.stage.baseSpeed * speedFactor;
-    this.scrollSpeed += (targetSpeed - this.scrollSpeed) * Math.min(1, dt * 8);
+    this.scrollSpeed += (this.stage.baseSpeed * speedFactor - this.scrollSpeed) * Math.min(1, dt * 8);
     this.scrollOffset += this.scrollSpeed * dt;
     this.distance += this.scrollSpeed * dt * PHYSICS.metersPerPixel;
 
-    // Distance score tick
     const wholeMeters = Math.floor(this.distance);
     if (wholeMeters > this.lastDistanceAward) {
       this.score += (wholeMeters - this.lastDistanceAward) * SCORING.distancePointsPerMeter;
       this.lastDistanceAward = wholeMeters;
     }
 
-    // Freedom Gate climax approaching at 1300m
-    if (!this.endlessMode && this.distance >= STAGE_DISTANCES.kitchenEnd - 35) {
-      if (this.freedomGateX === null) {
-        this.freedomGateX = 1360;
-      }
+    // Sanctuary Freedom Gate at 2,000m!
+    if (!this.endlessMode && this.distance >= STAGE_DISTANCES.kitchenEnd - 42) {
+      if (this.freedomGateX === null) this.freedomGateX = 1360;
       this.freedomGateX -= this.scrollSpeed * dt;
       if (this.freedomGateX <= this.turkey.x + 18) {
         this.triggerEscapeVictory();
@@ -293,8 +239,23 @@ export class World {
       }
     }
 
-    // Update turkey, farmer AI, hazards, particles, and bluegrass loop
-    this.turkey.update(dt, input, this.hazards.covers, this.particles, this.audio, this.rng);
+    const action = this.turkey.update(
+      dt,
+      input,
+      this.hazards.covers,
+      this.hazards.updrafts,
+      this.particles,
+      this.audio,
+      this.rng
+    );
+    if (action === 'gobble') {
+      this.farmer.startle(this.particles, this.rng);
+      this.addScore(SCORING.gobbleStartleBonus, true);
+      this.triggerShake(5, 0.16);
+    } else if (action === 'dash') {
+      this.farmer.shoveBack();
+      this.triggerShake(4, 0.14);
+    }
 
     const farmerEvent = this.farmer.update(
       dt,
@@ -306,30 +267,17 @@ export class World {
       this.rng
     );
     if (farmerEvent === 'slipped_past') {
-      this.slippedPasts += 1;
       this.addScore(SCORING.slipPastBonus, true);
-      this.particles.addCallout(
-        this.turkey.x + 16,
-        this.turkey.y - 94,
-        `SLIPPED PAST! +${SCORING.slipPastBonus * this.combo}`,
-        PALETTE.safeGreen,
-        1.08
-      );
+      this.particles.addCallout(this.turkey.x + 16, this.turkey.y - 98, `SLIPPED PAST! +${SCORING.slipPastBonus * this.combo}`, PALETTE.safeGreen, 1.08);
       this.particles.spawnSparkle(this.turkey.x, this.turkey.y - 45, 9, PALETTE.safeGreen, this.rng);
       this.audio.playCloseCall();
     }
 
-    this.hazards.update(
-      dt,
-      this.scrollSpeed,
-      this.stage,
-      this.turkey,
-      this.particles,
-      this.audio,
-      this.rng
-    );
+    this.hazards.update(dt, this.scrollSpeed, this.stage, this.turkey, this.particles, this.audio, this.rng);
     this.particles.update(dt, this.scrollSpeed);
-    this.audio.updateMusic(dt, true, this.stage.farmerAggression);
+
+    const urgency = this.stage.farmerAggression + this.farmer.getProximity(this.turkey) * 0.55;
+    this.audio.updateMusic(dt, true, urgency);
 
     this.resolveCollisions();
   }
@@ -337,25 +285,36 @@ export class World {
   resolveCollisions() {
     const hurtbox = this.turkey.getHurtbox();
 
-    // 1. Collectibles (Corn, Cranberries, Golden Tail Feather)
+    // 1. Feather-Burst Dash smashes through pumpkin stacks & cider crates!
+    if (this.turkey.isDashing) {
+      for (const c of this.hazards.covers) {
+        if (!c.smashable || c.smashed) continue;
+        const box = { x: c.x - c.w * 0.5, y: GROUND_Y - c.h, w: c.w, h: c.h };
+        if (rectsOverlap(hurtbox, box, 12)) {
+          c.smashed = true;
+          this.cratesSmashed += 1;
+          this.addScore(SCORING.crateSmashBonus, true);
+          this.hitStopTimer = 0.036;
+          this.triggerShake(8, 0.2);
+          this.particles.spawnSmashChunks(c.x, GROUND_Y - c.h * 0.5, c.kind === 'pumpkin_stack' ? '#EB741E' : '#B57135', 14, this.rng);
+          this.particles.addCallout(c.x, GROUND_Y - c.h - 24, `SMASH! +${SCORING.crateSmashBonus * this.combo}`, PALETTE.harvestGold, 1.15);
+          this.audio.playSmash();
+        }
+      }
+    }
+
+    // 2. Collectibles
     for (const p of this.hazards.pickups) {
       if (p.collected) continue;
       const box = { x: p.x - p.r, y: p.y - p.r, w: p.r * 2, h: p.r * 2 };
-      if (rectsOverlap(hurtbox, box, 8)) {
+      if (rectsOverlap(hurtbox, box, 9)) {
         p.collected = true;
         if (p.kind === 'corn') {
           this.cornCollected += 1;
-          this.turkey.stamina = clamp(this.turkey.stamina + 14, 0, PHYSICS.staminaMax);
+          this.turkey.stamina = clamp(this.turkey.stamina + 16, 0, PHYSICS.staminaMax);
           this.addScore(SCORING.cornBase, true);
           this.particles.spawnSparkle(p.x, p.y, 7, PALETTE.harvestGold, this.rng);
-          this.particles.addCallout(
-            p.x,
-            p.y - 18,
-            `+${SCORING.cornBase * this.combo} x${this.combo}`,
-            PALETTE.harvestGold,
-            0.88,
-            0.75
-          );
+          this.particles.addCallout(p.x, p.y - 18, `+${SCORING.cornBase * this.combo} x${this.combo}`, PALETTE.harvestGold, 0.88, 0.72);
           this.audio.playCorn(this.combo);
         } else if (p.kind === 'cranberry') {
           this.turkey.stamina = PHYSICS.staminaMax;
@@ -364,24 +323,34 @@ export class World {
           this.particles.spawnSparkle(p.x, p.y, 11, PALETTE.mapleCrimson, this.rng);
           this.particles.addCallout(p.x, p.y - 22, 'TURBO BERRY!', PALETTE.mapleCrimson, 1.0, 0.95);
           this.audio.playCloseCall();
-        } else if (p.kind === 'golden_feather') {
+        } else {
           const healed = this.turkey.healFeather();
           this.addScore(SCORING.featherHealBonus, false);
           this.particles.spawnFeathers(p.x, p.y, 8, this.rng);
-          this.particles.addCallout(
-            p.x,
-            p.y - 24,
-            healed ? '+1 FEATHER LIFE!' : 'GOLDEN FEATHER!',
-            PALETTE.harvestGold,
-            1.08,
-            1.1
-          );
+          this.particles.addCallout(p.x, p.y - 24, healed ? '+1 FEATHER LIFE!' : 'GOLDEN FEATHER!', PALETTE.harvestGold, 1.08, 1.1);
           this.audio.playStageClear();
         }
       }
     }
 
-    // 2. Carving knives (damage + close-call grazing!)
+    // 3. Low overhead beams / clotheslines (Belly-Slide under!)
+    for (const ov of this.hazards.overheads) {
+      const box = { x: ov.x - ov.w * 0.45, y: ov.y, w: ov.w * 0.9, h: ov.h };
+      if (rectsOverlap(hurtbox, box, -4)) {
+        if (this.turkey.isDashing && !ov.grazed) {
+          this.awardCloseCall(ov, ov.x, ov.y);
+          continue;
+        }
+        this.applyHazardHit('a low farm beam');
+        ov.x = -500;
+        return;
+      }
+      if (!ov.grazed && this.turkey.ducking && Math.abs(ov.x - this.turkey.x) < 42) {
+        this.awardCloseCall(ov, this.turkey.x, this.turkey.y - 68);
+      }
+    }
+
+    // 4. Carving knives (damage + close-call grazing)
     for (const k of this.hazards.knives) {
       if (k.telegraph > 0) continue;
       const box = this.hazards.getKnifeBox(k);
@@ -396,13 +365,11 @@ export class World {
       }
       if (!k.grazed && rectsOverlap(hurtbox, box, PHYSICS.grazePadding)) {
         const kx = k.kind === 'chopper' ? k.tipX : k.x;
-        if (kx < this.turkey.x + 12) {
-          this.awardCloseCall(k, this.turkey.x + 10, this.turkey.y - 68);
-        }
+        if (kx < this.turkey.x + 12) this.awardCloseCall(k, this.turkey.x + 10, this.turkey.y - 72);
       }
     }
 
-    // 3. Roasting oven fireballs & heat blasts
+    // 5. Oven fireballs & roaring oven mouths
     for (const b of this.hazards.blasts) {
       const box = { x: b.x - b.r * 0.72, y: b.y - b.r * 0.72, w: b.r * 1.44, h: b.r * 1.44 };
       if (rectsOverlap(hurtbox, box, -3)) {
@@ -414,21 +381,13 @@ export class World {
         b.x = -500;
         return;
       }
-      if (!b.grazed && rectsOverlap(hurtbox, box, PHYSICS.grazePadding)) {
-        if (b.x < this.turkey.x + 10) {
-          this.awardCloseCall(b, this.turkey.x + 10, this.turkey.y - 72);
-        }
+      if (!b.grazed && rectsOverlap(hurtbox, box, PHYSICS.grazePadding) && b.x < this.turkey.x + 10) {
+        this.awardCloseCall(b, this.turkey.x + 10, this.turkey.y - 74);
       }
     }
 
-    // 4. Direct roasting oven flames (jumping over or dashing past!)
     for (const o of this.hazards.ovens) {
-      const fireBox = {
-        x: o.x - o.w * 0.34,
-        y: GROUND_Y - o.h * 0.42,
-        w: o.w * 0.68,
-        h: o.h * 0.42,
-      };
+      const fireBox = { x: o.x - o.w * 0.34, y: GROUND_Y - o.h * 0.42, w: o.w * 0.68, h: o.h * 0.42 };
       if (rectsOverlap(hurtbox, fireBox, -6)) {
         if (this.turkey.isDashing && !o.grazed) {
           this.awardCloseCall(o, o.x, GROUND_Y - o.h * 0.65);
@@ -438,49 +397,40 @@ export class World {
         return;
       }
       if (!o.grazed && rectsOverlap(hurtbox, fireBox, PHYSICS.grazePadding + 10) && o.x < this.turkey.x) {
-        this.awardCloseCall(o, this.turkey.x, this.turkey.y - 80);
+        this.awardCloseCall(o, this.turkey.x, this.turkey.y - 82);
       }
     }
 
-    // 5. Ground slicks (mud/gravy slow) & rolling barrels/pins
+    // 6. Ground slicks & rolling barrels/pumpkins/pins
     for (const s of this.hazards.slicks) {
-      const box = {
-        x: s.x - s.w * 0.44,
-        y: GROUND_Y - s.h,
-        w: s.w * 0.88,
-        h: s.h,
-      };
+      const box = { x: s.x - s.w * 0.44, y: GROUND_Y - s.h, w: s.w * 0.88, h: s.h };
       if (s.harmful) {
         if (rectsOverlap(hurtbox, box, -4)) {
           if (this.turkey.isDashing && !s.grazed) {
             this.awardCloseCall(s, s.x, GROUND_Y - s.h - 24);
+            s.x = -500;
+            this.particles.spawnSmashChunks(this.turkey.x + 24, GROUND_Y - 30, '#E87320', 10, this.rng);
+            this.audio.playSmash();
             continue;
           }
-          this.applyHazardHit(s.kind === 'rolling_pin' ? 'a rolling pin' : 'a runaway cider barrel');
+          this.applyHazardHit(s.kind === 'rolling_pin' ? 'a rolling pin' : 'a runaway harvest barrel');
           s.x = -500;
           return;
         }
         if (!s.grazed && rectsOverlap(hurtbox, box, PHYSICS.grazePadding) && s.x < this.turkey.x) {
-          this.awardCloseCall(s, this.turkey.x, this.turkey.y - 70);
+          this.awardCloseCall(s, this.turkey.x, this.turkey.y - 72);
         }
       } else if (this.turkey.grounded && rectsOverlap(hurtbox, box, 0)) {
         if (this.turkey.slowTimer <= 0.1) {
-          this.particles.addCallout(
-            this.turkey.x,
-            this.turkey.y - 78,
-            s.kind === 'gravy_slick' ? 'GRAVY SLICK!' : 'MUDDY!',
-            '#D98B38',
-            0.85,
-            0.7
-          );
+          this.particles.addCallout(this.turkey.x, this.turkey.y - 80, s.kind === 'gravy_slick' ? 'GRAVY SLICK!' : 'MUDDY!', '#D98B38', 0.85, 0.7);
           this.audio.playSlip();
         }
         this.turkey.slowTimer = 0.72;
       }
     }
 
-    // 6. Farmer Jed catch / lunge collision
-    if (this.farmer.state !== 'STUNNED' && !this.turkey.hiddenInCover) {
+    // 7. Farmer Jed grab / lunge
+    if (this.farmer.state !== 'STUNNED' && this.farmer.state !== 'STARTLED' && !this.turkey.hiddenInCover) {
       const grab = this.farmer.getGrabBox();
       if (rectsOverlap(hurtbox, grab, -8)) {
         if (this.turkey.isDashing) {
@@ -492,13 +442,9 @@ export class World {
           this.farmer.recoilAfterHit();
           this.applyHazardHit('Farmer Jed\'s net');
         }
-      } else if (
-        this.farmer.lungeActive > 0 &&
-        !this.farmer.lungeGrazed &&
-        rectsOverlap(hurtbox, grab, PHYSICS.grazePadding)
-      ) {
+      } else if (this.farmer.lungeActive > 0 && !this.farmer.lungeGrazed && rectsOverlap(hurtbox, grab, PHYSICS.grazePadding)) {
         this.farmer.lungeGrazed = true;
-        this.awardCloseCall(this.farmer, this.turkey.x + 12, this.turkey.y - 86);
+        this.awardCloseCall(this.farmer, this.turkey.x + 12, this.turkey.y - 88);
       }
     }
   }
@@ -507,16 +453,9 @@ export class World {
     target.grazed = true;
     this.closeCalls += 1;
     this.addScore(SCORING.closeCallBase, true);
-    this.hitStopTimer = 0.032;
+    this.hitStopTimer = 0.034;
     this.particles.spawnSparkle(x, y, 12, PALETTE.harvestGold, this.rng);
-    this.particles.addCallout(
-      x,
-      y - 16,
-      `CLOSE CALL! +${SCORING.closeCallBase * this.combo}`,
-      PALETTE.harvestGold,
-      1.18,
-      1.15
-    );
+    this.particles.addCallout(x, y - 16, `CLOSE CALL! +${SCORING.closeCallBase * this.combo}`, PALETTE.harvestGold, 1.2, 1.15);
     this.audio.playCloseCall();
   }
 
@@ -525,18 +464,10 @@ export class World {
     if (!landed) return;
     this.combo = 1;
     this.comboTimer = 0;
-    this.hitStopTimer = 0.065;
-    this.damageVignette = 0.9;
+    this.hitStopTimer = 0.068;
+    this.damageVignette = 0.92;
     this.triggerShake(13, 0.32);
-    this.particles.addCallout(
-      this.turkey.x,
-      this.turkey.y - 96,
-      this.turkey.lives > 0 ? 'FEATHERS RUFFLED!' : 'CAUGHT!',
-      PALETTE.dangerRed,
-      1.12,
-      1.0
-    );
-
+    this.particles.addCallout(this.turkey.x, this.turkey.y - 98, this.turkey.lives > 0 ? 'FEATHERS RUFFLED!' : 'CAUGHT!', PALETTE.dangerRed, 1.14, 1.0);
     if (this.turkey.lives <= 0) {
       this.caughtBy = cause;
       this.mode = GAME_MODES.CAUGHT;
@@ -548,10 +479,9 @@ export class World {
   triggerEscapeVictory() {
     this.score += SCORING.escapeVictoryBonus + this.turkey.lives * 250;
     this.mode = GAME_MODES.ESCAPED;
-    this.escapeFlash = 1.0;
     this.saveBestScore();
-    this.particles.spawnFeathers(this.turkey.x, this.turkey.y - 40, 22, this.rng);
-    this.particles.spawnSparkle(this.turkey.x + 20, this.turkey.y - 60, 18, PALETTE.harvestGold, this.rng);
+    this.particles.spawnFeathers(this.turkey.x, this.turkey.y - 44, 24, this.rng);
+    this.particles.spawnSparkle(this.turkey.x + 20, this.turkey.y - 64, 18, PALETTE.harvestGold, this.rng);
     this.audio.playEscapeFanfare();
   }
 }

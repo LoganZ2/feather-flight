@@ -1,14 +1,13 @@
 /**
- * Unified keyboard and mouse input controller with buffered jump/dash triggers
- * and canvas-space pointer projection.
+ * Unified keyboard and mouse input controller supporting Barnaby's 4-move kit:
+ * Jump/Flutter-Glide (Space/W/Up/Click), Fast-Drop/Slide/Hide (S/Down/C),
+ * Feather-Burst Dash (Shift/X/Right-Click), and Gobble Decoy (E/G).
  */
 
 import { CANVAS_WIDTH, CANVAS_HEIGHT } from './config.js';
 
 export class InputController {
-  /**
-   * @param {HTMLCanvasElement} canvas
-   */
+  /** @param {HTMLCanvasElement} canvas */
   constructor(canvas) {
     this.canvas = canvas;
     this.keys = new Set();
@@ -24,30 +23,20 @@ export class InputController {
       clickY: 0,
     };
 
-    this._onKeyDown = (e) => this.handleKeyDown(e);
-    this._onKeyUp = (e) => this.handleKeyUp(e);
-    this._onPointerDown = (e) => this.handlePointerDown(e);
-    this._onPointerUp = (e) => this.handlePointerUp(e);
-    this._onPointerMove = (e) => this.handlePointerMove(e);
-    this._onContextMenu = (e) => e.preventDefault();
-    this._onBlur = () => this.resetHeld();
-
-    window.addEventListener('keydown', this._onKeyDown);
-    window.addEventListener('keyup', this._onKeyUp);
-    window.addEventListener('blur', this._onBlur);
-    canvas.addEventListener('mousedown', this._onPointerDown);
-    window.addEventListener('mouseup', this._onPointerUp);
-    canvas.addEventListener('mousemove', this._onPointerMove);
-    canvas.addEventListener('contextmenu', this._onContextMenu);
+    window.addEventListener('keydown', (e) => this.handleKeyDown(e));
+    window.addEventListener('keyup', (e) => this.handleKeyUp(e));
+    window.addEventListener('blur', () => this.resetHeld());
+    canvas.addEventListener('mousedown', (e) => this.handlePointerDown(e));
+    window.addEventListener('mouseup', (e) => this.handlePointerUp(e));
+    canvas.addEventListener('mousemove', (e) => this.handlePointerMove(e));
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
   projectEvent(e) {
     const rect = this.canvas.getBoundingClientRect();
-    const scaleX = CANVAS_WIDTH / Math.max(1, rect.width);
-    const scaleY = CANVAS_HEIGHT / Math.max(1, rect.height);
     return {
-      x: (e.clientX - rect.left) * scaleX,
-      y: (e.clientY - rect.top) * scaleY,
+      x: (e.clientX - rect.left) * (CANVAS_WIDTH / Math.max(1, rect.width)),
+      y: (e.clientY - rect.top) * (CANVAS_HEIGHT / Math.max(1, rect.height)),
     };
   }
 
@@ -62,9 +51,7 @@ export class InputController {
     ) {
       e.preventDefault();
     }
-    if (!this.keys.has(code)) {
-      this.justPressed.add(code);
-    }
+    if (!this.keys.has(code)) this.justPressed.add(code);
     this.keys.add(code);
   }
 
@@ -88,11 +75,8 @@ export class InputController {
   }
 
   handlePointerUp(e) {
-    if (e.button === 2) {
-      this.pointer.rightDown = false;
-    } else if (e.button === 0) {
-      this.pointer.down = false;
-    }
+    if (e.button === 2) this.pointer.rightDown = false;
+    else if (e.button === 0) this.pointer.down = false;
   }
 
   handlePointerMove(e) {
@@ -107,7 +91,6 @@ export class InputController {
     this.pointer.rightDown = false;
   }
 
-  /** Horizontal movement intent in [-1, 1]. */
   getHorizontalAxis() {
     const left = this.keys.has('KeyA') || this.keys.has('ArrowLeft');
     const right = this.keys.has('KeyD') || this.keys.has('ArrowRight');
@@ -117,38 +100,32 @@ export class InputController {
   }
 
   isJumpPressed() {
-    return (
-      this.justPressed.has('Space') ||
-      this.justPressed.has('KeyW') ||
-      this.justPressed.has('ArrowUp')
-    );
+    return this.justPressed.has('Space') || this.justPressed.has('KeyW') || this.justPressed.has('ArrowUp');
   }
 
   isJumpHeld() {
-    return (
-      this.keys.has('Space') ||
-      this.keys.has('KeyW') ||
-      this.keys.has('ArrowUp') ||
-      this.pointer.down
-    );
+    return this.keys.has('Space') || this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.pointer.down;
+  }
+
+  isDuckPressed() {
+    return this.justPressed.has('KeyS') || this.justPressed.has('ArrowDown') || this.justPressed.has('KeyC');
   }
 
   isDuckHeld() {
-    return (
-      this.keys.has('KeyS') ||
-      this.keys.has('ArrowDown') ||
-      this.keys.has('KeyC')
-    );
+    return this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.keys.has('KeyC');
   }
 
   isDashPressed() {
     return (
       this.justPressed.has('ShiftLeft') ||
       this.justPressed.has('ShiftRight') ||
-      this.justPressed.has('KeyE') ||
       this.justPressed.has('KeyX') ||
       this.pointer.rightClicked
     );
+  }
+
+  isGobblePressed() {
+    return this.justPressed.has('KeyE') || this.justPressed.has('KeyG');
   }
 
   isPausePressed() {
@@ -160,17 +137,13 @@ export class InputController {
   }
 
   isConfirmPressed() {
-    return (
-      this.justPressed.has('Enter') ||
-      this.justPressed.has('Space')
-    );
+    return this.justPressed.has('Enter') || this.justPressed.has('Space');
   }
 
   isRestartPressed() {
     return this.justPressed.has('KeyR');
   }
 
-  /** Clears single-frame edge triggers after a fixed simulation tick. */
   endFrame() {
     this.justPressed.clear();
     this.pointer.clicked = false;

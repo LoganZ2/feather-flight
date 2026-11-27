@@ -1,20 +1,17 @@
 /**
- * Procedural offline Web Audio API sound effects & upbeat autumn bluegrass loop.
- * Produces zero network requests and degrades cleanly when audio is locked or muted.
+ * Procedural offline Web Audio API synthesizer: acoustic bluegrass chase loop
+ * (tempo dynamically rises as Farmer Jed closes in!) plus comic turkey gobble,
+ * crate smash, feather flutter, knife swish, oven roar, and victory fanfare.
  */
 
 export class AudioEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
-    this.musicActive = false;
     this.beatIndex = 0;
     this.musicTimer = 0;
   }
 
-  /**
-   * Unlocks or creates the AudioContext on the first user gesture.
-   */
   unlock() {
     if (typeof window === 'undefined') return;
     const Ctor = window.AudioContext || window.webkitAudioContext;
@@ -50,7 +47,7 @@ export class AudioEngine {
     osc.frequency.setValueAtTime(Math.max(40, freqStart), now);
     osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.012);
+    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
     gain.connect(this.ctx.destination);
@@ -80,44 +77,49 @@ export class AudioEngine {
   }
 
   playJump() {
-    this.tone(240, 510, 0.13, 'triangle', 0.14);
-    this.noiseBurst(0.07, 900, 0.06);
+    this.tone(240, 520, 0.13, 'triangle', 0.14);
+    this.noiseBurst(0.07, 920, 0.06);
   }
 
   playFlutter() {
-    this.tone(360, 620, 0.11, 'sine', 0.11);
-    this.noiseBurst(0.09, 1500, 0.08);
+    this.tone(380, 640, 0.1, 'sine', 0.11);
+    this.noiseBurst(0.08, 1600, 0.07);
   }
 
   playDash() {
-    this.noiseBurst(0.18, 1900, 0.13);
-    this.tone(540, 290, 0.14, 'sawtooth', 0.08);
+    this.noiseBurst(0.18, 2000, 0.14);
+    this.tone(560, 290, 0.15, 'sawtooth', 0.08);
     this.playGobble(0.07);
   }
 
-  playGobble(volume = 0.11) {
+  playSmash() {
+    this.noiseBurst(0.16, 520, 0.16);
+    this.tone(180, 72, 0.15, 'square', 0.12);
+    this.tone(520, 780, 0.12, 'triangle', 0.11, 0.04);
+  }
+
+  playGobble(volume = 0.13) {
     if (!this.canPlay()) return;
-    // Expressive rapid warbling turkey gobble
-    const notes = [620, 480, 660, 500, 610];
+    const notes = [640, 470, 690, 495, 650, 510];
     notes.forEach((n, idx) => {
-      this.tone(n, n * 0.86, 0.045, 'triangle', volume, idx * 0.038);
+      this.tone(n, n * 0.85, 0.044, 'triangle', volume, idx * 0.036);
     });
   }
 
   playCorn(combo = 1) {
     const pitch = 523.25 * Math.pow(1.06, Math.min(combo, 8));
-    this.tone(pitch, pitch * 1.25, 0.11, 'triangle', 0.13);
-    this.tone(pitch * 1.5, pitch * 1.5, 0.09, 'sine', 0.07, 0.045);
+    this.tone(pitch, pitch * 1.24, 0.11, 'triangle', 0.13);
+    this.tone(pitch * 1.5, pitch * 1.5, 0.09, 'sine', 0.07, 0.04);
   }
 
   playCloseCall() {
     this.tone(740, 988, 0.11, 'triangle', 0.15);
-    this.tone(1174, 1480, 0.16, 'sine', 0.13, 0.06);
+    this.tone(1174, 1568, 0.16, 'sine', 0.13, 0.055);
   }
 
   playKnifeSwish() {
-    this.noiseBurst(0.14, 3100, 0.08);
-    this.tone(1400, 720, 0.11, 'sine', 0.05);
+    this.noiseBurst(0.14, 3200, 0.08);
+    this.tone(1420, 720, 0.11, 'sine', 0.05);
   }
 
   playOvenRoar() {
@@ -145,45 +147,40 @@ export class AudioEngine {
   }
 
   playStageClear() {
-    const chord = [392, 493.88, 587.33, 783.99];
-    chord.forEach((f, idx) => this.tone(f, f, 0.18, 'triangle', 0.12, idx * 0.07));
+    [392, 493.88, 587.33, 783.99].forEach((f, i) => this.tone(f, f, 0.18, 'triangle', 0.12, i * 0.07));
   }
 
   playEscapeFanfare() {
-    const melody = [392, 493.88, 587.33, 783.99, 659.25, 783.99, 1046.5];
-    melody.forEach((f, idx) => this.tone(f, f * 1.01, 0.22, 'triangle', 0.13, idx * 0.085));
+    [392, 493.88, 587.33, 783.99, 659.25, 783.99, 1046.5].forEach((f, i) =>
+      this.tone(f, f * 1.01, 0.22, 'triangle', 0.13, i * 0.085)
+    );
   }
 
   playCaughtSting() {
-    const notes = [349.23, 329.63, 311.13, 261.63];
-    notes.forEach((f, idx) => this.tone(f, f * 0.94, 0.26, 'sawtooth', 0.1, idx * 0.15));
+    [349.23, 329.63, 311.13, 261.63].forEach((f, i) =>
+      this.tone(f, f * 0.94, 0.26, 'sawtooth', 0.1, i * 0.15)
+    );
   }
 
   /**
-   * Advances a cheerful, non-intrusive bluegrass banjo-pluck loop during live play.
+   * Acoustic bluegrass chase rhythm whose tempo tightens as Farmer Jed closes in!
    */
-  updateMusic(dt, isPlaying, intensity = 1) {
+  updateMusic(dt, isPlaying, urgency = 1) {
     if (!isPlaying || !this.canPlay()) return;
-    const stepSeconds = Math.max(0.135, 0.19 - (intensity - 1) * 0.025);
+    const stepSeconds = Math.max(0.115, 0.185 - (urgency - 1) * 0.036);
     this.musicTimer += dt;
     if (this.musicTimer < stepSeconds) return;
     this.musicTimer -= stepSeconds;
 
-    // G-major country bluegrass bounce pattern
     const melody = [
-      392.0, 493.88, 587.33, 493.88,
-      659.25, 587.33, 493.88, 440.0,
-      392.0, 493.88, 587.33, 783.99,
-      659.25, 587.33, 440.0, 392.0,
+      392.0, 493.88, 587.33, 493.88, 659.25, 587.33, 493.88, 440.0,
+      392.0, 493.88, 587.33, 783.99, 659.25, 587.33, 440.0, 392.0,
     ];
     const bass = [196.0, 0, 293.66, 0, 164.81, 0, 220.0, 0];
     const note = melody[this.beatIndex % melody.length];
     const bassNote = bass[this.beatIndex % bass.length];
-
-    this.tone(note, note * 0.995, 0.11, 'triangle', 0.032);
-    if (bassNote > 0) {
-      this.tone(bassNote, bassNote * 0.98, 0.14, 'sine', 0.042);
-    }
+    this.tone(note, note * 0.995, 0.1, 'triangle', 0.032);
+    if (bassNote > 0) this.tone(bassNote, bassNote * 0.98, 0.13, 'sine', 0.042);
     this.beatIndex += 1;
   }
 }

@@ -8,15 +8,16 @@ An original, offline golden-hour storybook turkey escape game built for the [mak
 
 ## About the Game
 
-Play as **Barnaby**, a plucky heritage turkey sprinting for freedom before Thanksgiving dinner! Outrun **Farmer Jed** across three escalating autumn stages — from the **Barnyard Breakout** through the **Pumpkin Orchard** and straight across the **Farmhouse Kitchen Gauntlet** — dodging gleaming carving knives, leaping over hay bales and gravy slicks, ducking behind cover to break the farmer's line of sight, and escaping the roaring 450°F brick roasting oven to reach the Freedom Gate.
+Play as **Barnaby**, a plucky heritage turkey sprinting **2,000m** to Sanctuary Freedom before Thanksgiving dinner! Outrun **Farmer Jed** and his farm hound **Biscuit** across four painterly autumn biomes — **1. Red Barn Farmyard**, **2. Amber Cornfield Maze**, **3. Cider Orchard Dusk**, and **4. Farmhouse Kitchen Gauntlet** — riding wind updrafts, smashing pumpkin crates, dodging gleaming carving knives and the blazing 450°F brick roasting oven, hiding behind cover to break Farmer Jed's line of sight, and unlocking **Endless Freedom Overdrive** after victory.
 
 ## Controls
 
-- **Move / Adjust Pace**: `A` / `D` or `Left` / `Right`
-- **Jump & Mid-Air Flutter**: `W` / `Up` / `Space` or Left Click
-- **Flap-Dash (Speed Burst & Dodge)**: `Shift` or Right Click
-- **Duck & Hide Behind Cover**: `S` / `Down` / `C`
-- **Pause**: `P` or `Esc` | **Toggle Audio**: `M`
+- **Move / Weave**: `A` / `D` or `Left` / `Right`
+- **Jump & Hold Flutter-Glide**: `Space` / `W` / `Up` or Left Click
+- **Fast-Drop / Belly-Slide & Hide Behind Cover**: `S` / `Down` / `C`
+- **Feather-Burst Dash (Smash Crates & Shove Farmer)**: `Shift` / `X` or Right Click
+- **Gobble Decoy (Startle Farmer & Hound)**: `E` / `G`
+- **Pause**: `P` / `Esc` | **Toggle Audio**: `M`
 
 ## Play Locally
 

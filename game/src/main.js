@@ -1,7 +1,7 @@
 /**
- * Feather Flight — Main browser entry point.
- * Bootstraps canvas DPI scaling, fixed-timestep loop, input/button dispatch,
- * procedural audio unlock, and deterministic ?shot= showcase rendering.
+ * Feather Flight V2 — Main browser entry point.
+ * Wires 1280×720 canvas rendering, fixed-timestep loop, 4-biome stage jump buttons,
+ * atmospheric post-pass grain, procedural audio unlock, and ?shot= showcase hooks.
  */
 
 import { CANVAS_HEIGHT, CANVAS_WIDTH, FIXED_DT, MAX_FRAME_DT } from './config.js';
@@ -9,7 +9,7 @@ import { AudioEngine } from './audio.js';
 import { InputController } from './input.js';
 import { pointInRect } from './random.js';
 import { GAME_MODES, World } from './world.js';
-import { renderSceneBackground } from './renderScene.js';
+import { renderAtmosphereFinish, renderSceneBackground } from './renderScene.js';
 import { renderEntities } from './renderEntities.js';
 import { renderUI } from './renderUI.js';
 import { applyShotState } from './shots.js';
@@ -28,34 +28,21 @@ function bootGame() {
   const input = new InputController(canvas);
   const world = new World(audio, seed);
 
-  // Sync internal canvas resolution to crisp 1280x720 logical space
   canvas.width = CANVAS_WIDTH;
   canvas.height = CANVAS_HEIGHT;
 
   const isStaticShot = applyShotState(world, shotName);
-
-  /** @type {Array<{ id: string, rect: { x: number, y: number, w: number, h: number } }>} */
   let activeButtons = [];
 
   function handleButtonAction(buttonId) {
     audio.unlock();
-    if (buttonId === 'play') {
-      world.startGame(0);
-    } else if (buttonId === 'stage_0') {
-      world.startGame(0);
-    } else if (buttonId === 'stage_1') {
-      world.startGame(1);
-    } else if (buttonId === 'stage_2') {
-      world.startGame(2);
-    } else if (buttonId === 'pause' || buttonId === 'resume') {
-      world.togglePause();
-    } else if (buttonId === 'mute') {
-      audio.toggleMute();
-    } else if (buttonId === 'restart') {
-      world.startGame(0);
-    } else if (buttonId === 'endless') {
-      world.startEndless();
-    } else if (buttonId === 'title') {
+    if (buttonId === 'play') world.startGame(0);
+    else if (buttonId.startsWith('stage_')) world.startGame(Number(buttonId.slice(6)) || 0);
+    else if (buttonId === 'pause' || buttonId === 'resume') world.togglePause();
+    else if (buttonId === 'mute') audio.toggleMute();
+    else if (buttonId === 'restart') world.startGame(0);
+    else if (buttonId === 'endless') world.startEndless();
+    else if (buttonId === 'title') {
       world.resetRunState(false, 0, false);
       world.mode = GAME_MODES.TITLE;
     }
@@ -63,27 +50,24 @@ function bootGame() {
 
   function renderFrame() {
     ctx.save();
-
-    // Apply subtle impact camera shake during active gameplay
     if (world.shakeTimer > 0 && world.mode === GAME_MODES.PLAYING) {
       const mag = world.shakeMag * (world.shakeTimer / 0.32);
-      const sx = (Math.sin(world.time * 95) * 0.7 + Math.cos(world.time * 130) * 0.3) * mag;
-      const sy = (Math.cos(world.time * 110) * 0.7) * mag;
-      ctx.translate(sx, sy);
+      ctx.translate(
+        (Math.sin(world.time * 95) * 0.7 + Math.cos(world.time * 130) * 0.3) * mag,
+        Math.cos(world.time * 110) * 0.7 * mag
+      );
     }
 
     renderSceneBackground(ctx, world);
-
     if (world.mode === GAME_MODES.PLAYING || world.mode === GAME_MODES.PAUSED) {
       renderEntities(ctx, world);
     }
-
     ctx.restore();
 
+    renderAtmosphereFinish(ctx, world);
     activeButtons = renderUI(ctx, world, input.pointer);
   }
 
-  // Expose read-only inspection hooks for play-testing and deterministic shot verification
   window.__FEATHER_FLIGHT__ = {
     getState: () => ({
       mode: world.mode,
@@ -96,6 +80,7 @@ function bootGame() {
       hiddenInCover: world.turkey.hiddenInCover,
       closeCalls: world.closeCalls,
       cornCollected: world.cornCollected,
+      gobbleReady: world.turkey.gobbleCooldown <= 0,
     }),
     setShot: (name) => {
       applyShotState(world, name);
@@ -105,7 +90,6 @@ function bootGame() {
 
   if (isStaticShot) {
     renderFrame();
-    // Still allow user to click buttons if someone opens a ?shot= URL interactively!
     canvas.addEventListener('mousedown', (e) => {
       const pt = input.projectEvent(e);
       for (const btn of activeButtons) {
@@ -130,21 +114,17 @@ function bootGame() {
     lastTimestamp = timestamp;
     accumulator += delta;
 
-    // Dispatch pointer clicks against current frame UI buttons first
     if (input.pointer.clicked) {
-      let consumedByButton = false;
+      let consumed = false;
       for (const btn of activeButtons) {
         if (pointInRect(input.pointer.clickX, input.pointer.clickY, btn.rect)) {
           handleButtonAction(btn.id);
-          consumedByButton = true;
+          consumed = true;
           break;
         }
       }
-      if (consumedByButton) {
-        input.pointer.clicked = false;
-      } else {
-        audio.unlock();
-      }
+      if (consumed) input.pointer.clicked = false;
+      else audio.unlock();
     }
 
     while (accumulator >= FIXED_DT) {
